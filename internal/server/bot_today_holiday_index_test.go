@@ -57,7 +57,7 @@ func TestQQTodayHolidayLookupAllocationBudget(t *testing.T) {
 		year, month int
 		day         int
 	}{
-		{"库里没有下一年安排", 2026, 10, 17},
+		{"库里没有下一年安排", 2027, 10, 17},
 		{"远处的下一个假期", 2026, 7, 20},
 		{"放假中", 2026, 10, 3},
 		{"今天调休", 2026, 10, 10},
@@ -138,7 +138,7 @@ func BenchmarkQQTodayHolidayIndex(b *testing.B) {
 		name string
 		ymd  [3]int
 	}{
-		{"库里没有下一年安排", [3]int{2026, 10, 17}},
+		{"库里没有下一年安排", [3]int{2027, 10, 17}},
 		{"远处的下一个假期", [3]int{2026, 7, 20}},
 		{"放假中", [3]int{2026, 10, 3}},
 	} {

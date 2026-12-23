@@ -55,14 +55,17 @@ func TestDiagnosticsMCPAuditsJSONBIncompatibleArguments(t *testing.T) {
 	for _, tc := range []struct {
 		name, arguments string
 		quoted          bool
+		// rejected 表示 MCP 依赖库在进入工具前就判定参数非法：装不进 float64 的数字从
+		// go-sdk v1.9.1 起直接返回错误结果，工具不执行，自然也没有访问记录。
+		rejected bool
 	}{
-		{"NUL", `{"kind":"\u0000"}`, true},
-		{"high surrogate", `{"kind":"\ud800"}`, true},
-		{"low surrogate", `{"kind":"\udc00"}`, true},
-		{"numeric underflow", `{"limit":1e-20000}`, true},
-		{"invalid UTF-8", "{\"kind\":\"before\xffafter\"}", true},
-		{"literal escape", `{"kind":"\\u0000"}`, false},
-		{"surrogate pair", `{"kind":"\ud83d\ude00"}`, false},
+		{name: "NUL", arguments: `{"kind":"\u0000"}`, quoted: true},
+		{name: "high surrogate", arguments: `{"kind":"\ud800"}`, quoted: true},
+		{name: "low surrogate", arguments: `{"kind":"\udc00"}`, quoted: true},
+		{name: "numeric underflow", arguments: `{"limit":1e-20000}`, rejected: true},
+		{name: "invalid UTF-8", arguments: "{\"kind\":\"before\xffafter\"}", quoted: true},
+		{name: "literal escape", arguments: `{"kind":"\\u0000"}`},
+		{name: "surrogate pair", arguments: `{"kind":"\ud83d\ude00"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := request("/mcp/s/"+snapshot.ID, snapshot.Token, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_input_events","arguments":`+tc.arguments+`}}`)
@@ -72,7 +75,17 @@ func TestDiagnosticsMCPAuditsJSONBIncompatibleArguments(t *testing.T) {
 					IsError bool `json:"isError"`
 				} `json:"result"`
 			}
-			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &response) != nil || len(response.Error) > 0 || response.Result == nil || response.Result.IsError {
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &response) != nil || len(response.Error) > 0 || response.Result == nil {
+				t.Fatalf("工具调用失败: %d %s", w.Code, w.Body.String())
+			}
+			if tc.rejected {
+				// 参数被拒绝时必须报错并且不带出任何快照数据。
+				if !response.Result.IsError || strings.Contains(w.Body.String(), "structuredContent") || strings.Contains(w.Body.String(), "t_ms") {
+					t.Fatalf("非法参数仍返回了读取结果: %d %s", w.Code, w.Body.String())
+				}
+				return
+			}
+			if response.Result.IsError {
 				t.Fatalf("工具调用失败: %d %s", w.Code, w.Body.String())
 			}
 			var raw []byte
@@ -92,8 +105,9 @@ func TestDiagnosticsMCPAuditsJSONBIncompatibleArguments(t *testing.T) {
 			}
 		})
 	}
+	// 七个用例里只有被依赖库拒绝的那个没有执行工具，其余六次都要留下访问记录。
 	var count int
-	if err := admin.QueryRow(t.Context(), "SELECT count(*) FROM "+pgx.Identifier{schema, "diagnostic_accesses"}.Sanitize()+" WHERE snapshot_id=$1", snapshot.ID).Scan(&count); err != nil || count != 7 {
+	if err := admin.QueryRow(t.Context(), "SELECT count(*) FROM "+pgx.Identifier{schema, "diagnostic_accesses"}.Sanitize()+" WHERE snapshot_id=$1", snapshot.ID).Scan(&count); err != nil || count != 6 {
 		t.Fatalf("访问记录数: %d %v", count, err)
 	}
 	// 无论直接写入还是转为原文后写入失败，都必须阻止读取结果返回。

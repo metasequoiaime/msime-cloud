@@ -20,7 +20,7 @@ COPY admin-web/embed.go ./admin-web/embed.go
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o /msime-server ./cmd/msime-server
 # The query process msime-cloud runs per request: msime-backend-engine from the msime submodule, the same Rust engine the clients ship. The toolchain is the submodule's rust-toolchain.toml; the image is the one msime's own Linux build gate uses.
 # 引擎在构建机自己的架构上交叉编译到目标架构：在 QEMU 里给 linux/arm64 跑 rustc，单这一步就让发布镜像的 job 超过 30 分钟上限被取消。ring 和内置的 SQLite 要编译 C 代码，所以目标架构不同时还要装 Debian 的交叉 gcc，它链接的 bookworm glibc 与 distroless 运行镜像一致。
-FROM --platform=$BUILDPLATFORM rust:1.100.0-bookworm@sha256:75d26c23c24cc6ea1cdabf0714a6bff8fd7bf3248716043fd7ae86dac7f41b94 AS native-build
+FROM --platform=$BUILDPLATFORM rust:1.101.0-bookworm@sha256:2c873f08f668851095c2df73442a1a3097ba696d5a3ad46b05b52b69cf6b2e19 AS native-build
 ARG BUILDARCH
 ARG TARGETARCH
 WORKDIR /src/third_party/msime
